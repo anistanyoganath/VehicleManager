@@ -124,6 +124,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
         );
         await fuelController.updateFuelLog(updatedLog);
 
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('Fuel entry updated successfully!'),
@@ -148,6 +149,7 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
 
         await fuelController.addFuelLog(fuelLog);
 
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('Fuel entry added successfully!'),
@@ -266,6 +268,9 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
                   }
                   if (int.tryParse(value) == null) {
                     return 'Please enter a valid number';
+                  }
+                  if (int.parse(value) < 0) {
+                    return 'Mileage must not be negative';
                   }
                   return null;
                 },
@@ -530,16 +535,13 @@ class _AddFuelScreenState extends State<AddFuelScreen> {
       ),
     );
 
-    if (confirm == true && widget.fuelLog != null) {
-      final fuelController = Provider.of<FuelController>(
-        context,
-        listen: false,
-      );
-      await fuelController.deleteFuelLog(widget.fuelLog!.id);
+    if (confirm != true || widget.fuelLog == null || !context.mounted) return;
 
-      if (mounted) {
-        Navigator.pop(context, true);
-      }
+    final fuelController = Provider.of<FuelController>(context, listen: false);
+    await fuelController.deleteFuelLog(widget.fuelLog!.id);
+
+    if (context.mounted) {
+      Navigator.pop(context, true);
     }
   }
 }

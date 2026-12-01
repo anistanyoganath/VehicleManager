@@ -14,36 +14,66 @@ class BannerAdvert extends StatefulWidget {
 class _BannerAdvertState extends State<BannerAdvert> {
   BannerAd? _bannerAd;
 
+  AdsManager get _adsManager => AdsManager();
+
   void loadAd() {
-    _bannerAd = BannerAd(
+    if (!mounted || _adsManager.isPro || _bannerAd != null) return;
+
+    final banner = BannerAd(
       adUnitId: AdIds.bannerAdId,
       request: requestAd(),
       size: AdSize.banner,
       listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          if (!mounted || _adsManager.isPro) {
+            ad.dispose();
+            if (identical(_bannerAd, ad)) _bannerAd = null;
+            return;
+          }
+          if (mounted) setState(() {});
+        },
         onAdFailedToLoad: (ad, err) {
           ad.dispose();
+          if (identical(_bannerAd, ad)) {
+            _bannerAd = null;
+            if (mounted) setState(() {});
+          }
         },
       ),
-    )..load();
+    );
+    _bannerAd = banner;
+    banner.load();
+  }
+
+  void _onEntitlementChanged() {
+    if (_adsManager.isPro) {
+      _bannerAd?.dispose();
+      _bannerAd = null;
+    } else if (_adsManager.isPlatformSupported) {
+      loadAd();
+    }
+    if (mounted) setState(() {});
   }
 
   @override
   void initState() {
     super.initState();
-    if (AdsManager().isPlatformSupported && !AdsManager().isPro) {
+    _adsManager.addListener(_onEntitlementChanged);
+    if (_adsManager.isPlatformSupported && !_adsManager.isPro) {
       loadAd();
     }
   }
 
   @override
   void dispose() {
+    _adsManager.removeListener(_onEntitlementChanged);
     _bannerAd?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!AdsManager().isPlatformSupported || AdsManager().isPro) {
+    if (!_adsManager.isPlatformSupported || _adsManager.isPro) {
       return const SizedBox.shrink();
     }
 

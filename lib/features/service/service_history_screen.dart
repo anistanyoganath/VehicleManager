@@ -73,7 +73,7 @@ class ServiceHistoryScreen extends StatelessWidget {
             itemCount: services.length,
             separatorBuilder: (context, index) => const SizedBox(height: 12),
             itemBuilder: (context, index) =>
-                _buildServiceCard(services[index], index == 0),
+                _buildServiceCard(context, services[index], index == 0),
           );
         },
       ),
@@ -86,7 +86,11 @@ class ServiceHistoryScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildServiceCard(ServiceRecordModel service, bool isLatest) {
+  Widget _buildServiceCard(
+    BuildContext context,
+    ServiceRecordModel service,
+    bool isLatest,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -160,6 +164,23 @@ class ServiceHistoryScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              PopupMenuButton<String>(
+                tooltip: 'Service record actions',
+                onSelected: (action) {
+                  if (action == 'edit') {
+                    context.push(
+                      AppRoutes.addServicePath(vehicleId),
+                      extra: service,
+                    );
+                  } else if (action == 'delete') {
+                    _confirmDelete(context, service);
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -192,5 +213,45 @@ class ServiceHistoryScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    ServiceRecordModel service,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete service record?'),
+        content: const Text('This service record will be permanently removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await Provider.of<ServiceController>(
+        context,
+        listen: false,
+      ).deleteService(service.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Service record deleted')));
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete service record: $error')),
+      );
+    }
   }
 }

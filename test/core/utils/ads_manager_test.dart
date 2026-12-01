@@ -40,4 +40,25 @@ void main() {
       debugDefaultTargetPlatformOverride = previousPlatform;
     }
   });
+
+  test('Pro entitlement changes notify banner listeners once per change', () {
+    final adsManager = AdsManager();
+    final originalValue = adsManager.isPro;
+    var notifications = 0;
+    void listener() => notifications++;
+
+    adsManager.addListener(listener);
+    try {
+      adsManager.setPro(!originalValue);
+      adsManager.setPro(!originalValue);
+      expect(notifications, 1);
+      expect(adsManager.isPro, !originalValue);
+
+      adsManager.setPro(originalValue);
+      expect(notifications, 2);
+    } finally {
+      adsManager.removeListener(listener);
+      adsManager.setPro(originalValue);
+    }
+  });
 }

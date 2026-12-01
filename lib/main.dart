@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -9,6 +8,7 @@ import 'package:vehiclemanager/core/utils/iap_manager.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/reminder_scheduler.dart';
 import 'data/local_db/hive_service.dart';
 import 'features/vehicles/vehicle_controller.dart';
 import 'features/service/service_controller.dart';
@@ -22,7 +22,7 @@ Future<void> main() async {
   // Initialize Google Mobile Ads only on Android and iOS.
   if (!kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
-       defaultTargetPlatform == TargetPlatform.iOS)) {
+          defaultTargetPlatform == TargetPlatform.iOS)) {
     consenting.updateConsent();
     MobileAds.instance.initialize();
   }
@@ -33,13 +33,14 @@ Future<void> main() async {
   // Initialize in-app purchases only on Android and iOS.
   if (!kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
-       defaultTargetPlatform == TargetPlatform.iOS)) {
+          defaultTargetPlatform == TargetPlatform.iOS)) {
     await IAPManager().init();
   }
 
   // Initialize notifications on supported platforms.
   if (!kIsWeb) {
     await NotificationService.init();
+    await ReminderScheduler.syncAll();
   }
 
   runApp(const MyApp());
@@ -52,21 +53,11 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (_) => VehicleController(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => ServiceController(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => FuelController(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => ReminderController(),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => IAPManager(),
-        ),
+        ChangeNotifierProvider(create: (_) => VehicleController()),
+        ChangeNotifierProvider(create: (_) => ServiceController()),
+        ChangeNotifierProvider(create: (_) => FuelController()),
+        ChangeNotifierProvider(create: (_) => ReminderController()),
+        ChangeNotifierProvider(create: (_) => IAPManager()),
       ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:hive/hive.dart';
 
 part 'vehicle_model.g.dart';
@@ -22,6 +24,12 @@ class VehicleModel {
   @HiveField(5)
   final String type;
 
+  @HiveField(6)
+  final DateTime? insuranceExpiryDate;
+
+  @HiveField(7)
+  final Uint8List? photoBytes;
+
   VehicleModel({
     required this.id,
     required this.name,
@@ -29,6 +37,8 @@ class VehicleModel {
     required this.model,
     required this.currentMileage,
     required this.type,
+    this.insuranceExpiryDate,
+    this.photoBytes,
   });
 
   VehicleModel copyWith({
@@ -38,6 +48,10 @@ class VehicleModel {
     String? model,
     int? currentMileage,
     String? type,
+    DateTime? insuranceExpiryDate,
+    bool clearInsuranceExpiryDate = false,
+    Uint8List? photoBytes,
+    bool clearPhoto = false,
   }) {
     return VehicleModel(
       id: id ?? this.id,
@@ -46,6 +60,10 @@ class VehicleModel {
       model: model ?? this.model,
       currentMileage: currentMileage ?? this.currentMileage,
       type: type ?? this.type,
+      insuranceExpiryDate: clearInsuranceExpiryDate
+          ? null
+          : insuranceExpiryDate ?? this.insuranceExpiryDate,
+      photoBytes: clearPhoto ? null : photoBytes ?? this.photoBytes,
     );
   }
 }

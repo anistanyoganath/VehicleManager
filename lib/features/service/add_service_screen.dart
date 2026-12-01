@@ -12,8 +12,13 @@ import 'service_controller.dart';
 
 class AddServiceScreen extends StatefulWidget {
   final int vehicleId;
+  final ServiceRecordModel? serviceRecord;
 
-  const AddServiceScreen({super.key, required this.vehicleId});
+  const AddServiceScreen({
+    super.key,
+    required this.vehicleId,
+    this.serviceRecord,
+  });
 
   @override
   State<AddServiceScreen> createState() => _AddServiceScreenState();
@@ -34,7 +39,14 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
       context,
       listen: false,
     ).getVehicleById(widget.vehicleId);
-    if (vehicle != null) {
+    final service = widget.serviceRecord;
+    if (service != null) {
+      _serviceTypeController.text = service.serviceType;
+      _mileageController.text = service.mileageAtService.toString();
+      _costController.text = service.cost.toString();
+      _notesController.text = service.notes;
+      _selectedDate = service.serviceDate;
+    } else if (vehicle != null) {
       _mileageController.text = vehicle.currentMileage.toString();
     }
   }
@@ -78,17 +90,29 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
       context,
       listen: false,
     );
-    final service = ServiceRecordModel(
-      id: serviceController.getNextId(),
-      vehicleId: widget.vehicleId,
-      serviceType: _serviceTypeController.text.trim(),
-      serviceDate: _selectedDate,
-      mileageAtService: int.parse(_mileageController.text),
-      cost: double.parse(_costController.text),
-      notes: _notesController.text.trim(),
-    );
+    final service =
+        widget.serviceRecord?.copyWith(
+          serviceType: _serviceTypeController.text.trim(),
+          serviceDate: _selectedDate,
+          mileageAtService: int.parse(_mileageController.text),
+          cost: double.parse(_costController.text),
+          notes: _notesController.text.trim(),
+        ) ??
+        ServiceRecordModel(
+          id: serviceController.getNextId(),
+          vehicleId: widget.vehicleId,
+          serviceType: _serviceTypeController.text.trim(),
+          serviceDate: _selectedDate,
+          mileageAtService: int.parse(_mileageController.text),
+          cost: double.parse(_costController.text),
+          notes: _notesController.text.trim(),
+        );
 
-    await serviceController.addService(service);
+    if (widget.serviceRecord == null) {
+      await serviceController.addService(service);
+    } else {
+      await serviceController.updateService(service);
+    }
     if (!mounted) return;
 
     await AdsManager().showInterstitialAd();
@@ -112,8 +136,8 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
           icon: const Icon(Icons.close, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Add Service',
+        title: Text(
+          widget.serviceRecord == null ? 'Add Service' : 'Edit Service',
           style: TextStyle(
             color: AppColors.textPrimary,
             fontSize: 20,
@@ -204,7 +228,11 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
               child: ElevatedButton.icon(
                 onPressed: _saveService,
                 icon: const Icon(Icons.save_outlined),
-                label: const Text('Save Service'),
+                label: Text(
+                  widget.serviceRecord == null
+                      ? 'Save Service'
+                      : 'Update Service',
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,

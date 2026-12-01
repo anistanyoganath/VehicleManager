@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:vehiclemanager/core/services/notification_service.dart';
+import 'package:vehiclemanager/core/services/reminder_scheduler.dart';
 import 'package:vehiclemanager/core/theme/app_colors.dart';
 import 'package:vehiclemanager/core/utils/ads/banner_ad.dart';
 import 'package:vehiclemanager/core/utils/iap_manager.dart';
@@ -23,7 +28,6 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
   int _insuranceDaysBefore = 30;
   TimeOfDay _insuranceTime = const TimeOfDay(hour: 9, minute: 0);
   bool _pushEnabled = true;
-  bool _emailEnabled = false;
   bool _soundEnabled = true;
 
   @override
@@ -31,6 +35,9 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
     super.initState();
     _settingsBox = Hive.box(HiveService.settingsBox);
     _loadSettings();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _requestInitialNotificationPermission();
+    });
   }
 
   void _loadSettings() {
@@ -69,13 +76,92 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
         minute: int.tryParse(parts[1]) ?? 0,
       );
       _pushEnabled = _settingsBox.get('pushEnabled', defaultValue: true);
-      _emailEnabled = _settingsBox.get('emailEnabled', defaultValue: false);
       _soundEnabled = _settingsBox.get('soundEnabled', defaultValue: true);
     });
   }
 
-  void _setSetting(String key, dynamic value) {
-    _settingsBox.put(key, value);
+  void _setSetting(String key, Object value) {
+    unawaited(_persistSetting(key, value));
+  }
+
+  Future<void> _persistSetting(String key, Object value) async {
+    try {
+      await _settingsBox.put(key, value);
+      await ReminderScheduler.syncAll();
+    } on HiveError catch (error) {
+      _showSettingsError('Could not save reminder settings: $error');
+    } on PlatformException catch (error) {
+      _showSettingsError('Could not update reminders: ${error.message}');
+    }
+  }
+
+  Future<void> _requestInitialNotificationPermission() async {
+    if (!_pushEnabled ||
+        _settingsBox.get(
+              'notificationPermissionRequested',
+              defaultValue: false,
+            ) ==
+            true) {
+      return;
+    }
+
+    try {
+      final granted = await NotificationService.requestPermissions();
+      await _settingsBox.put('notificationPermissionRequested', true);
+      if (!mounted) return;
+      if (granted) {
+        await ReminderScheduler.syncAll();
+      } else {
+        _showSettingsError(
+          'Notifications are not allowed. Enable them in system settings to '
+          'receive reminders.',
+        );
+      }
+    } on HiveError catch (error) {
+      _showSettingsError(
+        'Could not save notification permission status: $error',
+      );
+    } on PlatformException catch (error) {
+      _showSettingsError(
+        'Could not request notification permission: ${error.message}',
+      );
+    }
+  }
+
+  Future<void> _setPushEnabled(bool enabled) async {
+    if (enabled) {
+      try {
+        final granted = await NotificationService.requestPermissions();
+        await _settingsBox.put('notificationPermissionRequested', true);
+        if (!granted) {
+          _showSettingsError(
+            'Notifications are not allowed. Enable them in system settings.',
+          );
+          return;
+        }
+      } on PlatformException catch (error) {
+        _showSettingsError(
+          'Could not request notification permission: ${error.message}',
+        );
+        return;
+      } on HiveError catch (error) {
+        _showSettingsError(
+          'Could not save notification permission status: $error',
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() => _pushEnabled = enabled);
+    await _persistSetting('pushEnabled', enabled);
+  }
+
+  void _showSettingsError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _pickInsuranceTime(BuildContext context) async {
@@ -83,14 +169,14 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
       context: context,
       initialTime: _insuranceTime,
     );
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         _insuranceTime = result;
-        _setSetting(
-          'insuranceTime',
-          '${result.hour.toString().padLeft(2, '0')}:${result.minute.toString().padLeft(2, '0')}',
-        );
       });
+      _setSetting(
+        'insuranceTime',
+        '${result.hour.toString().padLeft(2, '0')}:${result.minute.toString().padLeft(2, '0')}',
+      );
     }
   }
 
@@ -293,6 +379,16 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
                       ),
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: iapManager.isLoading || !iapManager.isAvailable
+                      ? null
+                      : () => iapManager.restorePurchases(),
+                  child: const Text('Restore Purchases'),
                 ),
               ),
             ],
@@ -598,19 +694,11 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          _buildNotificationOption('Push Notifications', _pushEnabled, (val) {
-            setState(() {
-              _pushEnabled = val;
-              _setSetting('pushEnabled', val);
-            });
-          }),
-          const SizedBox(height: 12),
-          _buildNotificationOption('Email Notifications', _emailEnabled, (val) {
-            setState(() {
-              _emailEnabled = val;
-              _setSetting('emailEnabled', val);
-            });
-          }),
+          _buildNotificationOption(
+            'Push Notifications',
+            _pushEnabled,
+            _setPushEnabled,
+          ),
           const SizedBox(height: 12),
           _buildNotificationOption('Sound', _soundEnabled, (val) {
             setState(() {

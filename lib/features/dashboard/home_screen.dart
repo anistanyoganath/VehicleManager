@@ -296,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   } else if (vehicleController.vehicles.isNotEmpty) {
                     // Only one vehicle, navigate directly
                     context.push(
-                      AppRoutes.fuelLogPath(
+                      AppRoutes.addFuelPath(
                         vehicleController.vehicles.first.id,
                       ),
                     );
@@ -359,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (selectedVehicle != null && context.mounted) {
       if (isForFuel) {
-        context.push(AppRoutes.fuelLogPath(selectedVehicle.id));
+        context.push(AppRoutes.addFuelPath(selectedVehicle.id));
       } else {
         context.push(AppRoutes.addServicePath(selectedVehicle.id));
       }

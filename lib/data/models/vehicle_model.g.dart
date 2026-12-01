@@ -23,13 +23,15 @@ class VehicleModelAdapter extends TypeAdapter<VehicleModel> {
       model: fields[3] as String,
       currentMileage: fields[4] as int,
       type: fields[5] as String,
+      insuranceExpiryDate: fields[6] as DateTime?,
+      photoBytes: fields[7] as Uint8List?,
     );
   }
 
   @override
   void write(BinaryWriter writer, VehicleModel obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -41,7 +43,11 @@ class VehicleModelAdapter extends TypeAdapter<VehicleModel> {
       ..writeByte(4)
       ..write(obj.currentMileage)
       ..writeByte(5)
-      ..write(obj.type);
+      ..write(obj.type)
+      ..writeByte(6)
+      ..write(obj.insuranceExpiryDate)
+      ..writeByte(7)
+      ..write(obj.photoBytes);
   }
 
   @override

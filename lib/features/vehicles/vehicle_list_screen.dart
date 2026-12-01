@@ -81,11 +81,22 @@ class VehicleListScreen extends StatelessWidget {
                     color: const Color(0xFF2563EB).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Icon(
-                    _getVehicleIcon(vehicle.type),
-                    size: 40,
-                    color: const Color(0xFF2563EB),
-                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: vehicle.photoBytes == null
+                      ? Icon(
+                          _getVehicleIcon(vehicle.type),
+                          size: 40,
+                          color: const Color(0xFF2563EB),
+                        )
+                      : Image.memory(
+                          vehicle.photoBytes!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Icon(
+                            _getVehicleIcon(vehicle.type),
+                            size: 40,
+                            color: const Color(0xFF2563EB),
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(

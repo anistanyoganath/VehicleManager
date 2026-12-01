@@ -3,7 +3,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:vehiclemanager/core/utils/ads/ad_ids.dart';
 import 'package:vehiclemanager/core/utils/ads/request_ads.dart';
 
-class AdsManager {
+class AdsManager extends ChangeNotifier {
   static final AdsManager _instance = AdsManager._internal();
   factory AdsManager() => _instance;
   AdsManager._internal();
@@ -17,6 +17,7 @@ class AdsManager {
   bool _isPro = false;
 
   void setPro(bool value) {
+    if (_isPro == value) return;
     _isPro = value;
     if (_isPro) {
       _rewardedAd?.dispose();
@@ -24,6 +25,7 @@ class AdsManager {
       _interstitialAd?.dispose();
       _interstitialAd = null;
     }
+    notifyListeners();
   }
 
   bool get isPro => _isPro;
