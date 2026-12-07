@@ -30,6 +30,8 @@
 	<true/>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Needed for scheduling reminders.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select a photo to identify your vehicle.</string>
 	<key>NSUserNotificationUsageDescription</key>
 	<string>ChatTrip needs notification access to alert you of incoming messages.</string>
 	<key>NSUserTrackingUsageDescription</key>

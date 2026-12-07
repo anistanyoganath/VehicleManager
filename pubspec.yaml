@@ -52,7 +52,7 @@ dependencies:
   gma_mediation_unity: ^1.6.5
   google_mobile_ads: ^7.0.0
   in_app_purchase: ^3.2.3
-
+  image_picker: ^1.2.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

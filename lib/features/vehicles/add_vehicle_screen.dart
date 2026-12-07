@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vehiclemanager/core/theme/app_colors.dart';
 import 'package:vehiclemanager/core/utils/ads/ads_manager.dart';
 import 'package:vehiclemanager/core/utils/ads/banner_ad.dart';
+import 'package:vehiclemanager/core/utils/date_utils.dart';
 import '../../data/models/vehicle_model.dart';
+import '../../data/repositories/vehicle_repository.dart';
 import 'vehicle_controller.dart';
+import 'vehicle_photo_field.dart';
+import 'vehicle_photo_service.dart';
 
 class AddVehicleScreen extends StatefulWidget {
   const AddVehicleScreen({super.key});
@@ -21,6 +26,9 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
   final _modelController = TextEditingController();
   final _mileageController = TextEditingController();
   String _selectedType = 'Motorcycle';
+  DateTime? _insuranceExpiryDate;
+  Uint8List? _photoBytes;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -32,22 +40,37 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
   }
 
   Future<void> _saveVehicle() async {
-    if (_formKey.currentState!.validate()) {
-      final vehicleController = Provider.of<VehicleController>(
-        context,
-        listen: false,
-      );
-      final vehicle = VehicleModel(
-        id: vehicleController.getNextId(),
-        name: _nameController.text,
-        brand: _brandController.text,
-        model: _modelController.text,
-        currentMileage: int.parse(_mileageController.text),
-        type: _selectedType,
-      );
-      vehicleController.addVehicle(vehicle);
+    if (_isSaving || !_formKey.currentState!.validate()) return;
+
+    setState(() => _isSaving = true);
+    final vehicleController = Provider.of<VehicleController>(
+      context,
+      listen: false,
+    );
+    final vehicle = VehicleModel(
+      id: vehicleController.getNextId(),
+      name: _nameController.text.trim(),
+      brand: _brandController.text.trim(),
+      model: _modelController.text.trim(),
+      currentMileage: int.parse(_mileageController.text),
+      type: _selectedType,
+      insuranceExpiryDate: _insuranceExpiryDate,
+      photoBytes: _photoBytes,
+    );
+    try {
+      await vehicleController.addVehicle(vehicle);
+      if (!mounted) return;
       await AdsManager().showInterstitialAd();
+      if (!mounted) return;
       context.pop();
+    } on DuplicateVehicleException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -86,7 +109,12 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
             children: [
               _buildVehicleTypeSelector(),
               const SizedBox(height: 24),
-              _buildTextField('Vehicle Name', 'e.g., My Bike', _nameController),
+              _buildTextField(
+                'Vehicle Name',
+                'e.g., My Bike',
+                _nameController,
+                validator: _validateVehicleName,
+              ),
               const SizedBox(height: 16),
               _buildTextField('Brand', 'e.g., Honda', _brandController),
               const SizedBox(height: 16),
@@ -94,12 +122,18 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
               const SizedBox(height: 16),
               _buildTextField(
                 'Current Mileage',
-                '12,450',
+                '12450',
                 _mileageController,
                 keyboardType: TextInputType.number,
               ),
+              const SizedBox(height: 16),
+              _buildInsuranceExpiryPicker(),
               const SizedBox(height: 24),
-              _buildImageUpload(),
+              VehiclePhotoField(
+                photoBytes: _photoBytes,
+                onSelect: _pickPhoto,
+                onRemove: () => setState(() => _photoBytes = null),
+              ),
             ],
           ),
         ),
@@ -121,7 +155,7 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
             ),
             child: SafeArea(
               child: ElevatedButton(
-                onPressed: () async => await _saveVehicle(),
+                onPressed: _isSaving ? null : _saveVehicle,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   minimumSize: const Size(double.infinity, 56),
@@ -232,6 +266,7 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
     String hint,
     TextEditingController controller, {
     TextInputType? keyboardType,
+    String? Function(String?)? validator,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,16 +283,20 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
         TextFormField(
           controller: controller,
           keyboardType: keyboardType,
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'Please enter $label';
-            }
-            if (keyboardType == TextInputType.number &&
-                int.tryParse(value) == null) {
-              return 'Please enter a valid number';
-            }
-            return null;
-          },
+          validator:
+              validator ??
+              (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Please enter $label';
+                }
+                if (keyboardType == TextInputType.number) {
+                  final mileage = int.tryParse(value);
+                  if (mileage == null || mileage < 0) {
+                    return 'Please enter a non-negative whole number';
+                  }
+                }
+                return null;
+              },
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(color: AppColors.textHint),
@@ -277,36 +316,94 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
     );
   }
 
-  Widget _buildImageUpload() {
-    return Container(
-      width: double.infinity,
-      height: 120,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.textHint.withOpacity(0.3),
-          style: BorderStyle.solid,
+  Widget _buildInsuranceExpiryPicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Insurance Expiry (Optional)',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.camera_alt_outlined, size: 32, color: AppColors.textHint),
-          const SizedBox(height: 8),
-          Text(
-            'Add Vehicle Photo',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w600,
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _selectInsuranceExpiryDate,
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text(
+                  _insuranceExpiryDate == null
+                      ? 'Select date'
+                      : DateUtil.formatDate(_insuranceExpiryDate!),
+                ),
+              ),
             ),
-          ),
-          Text(
-            'Optional',
-            style: TextStyle(color: AppColors.textHint, fontSize: 12),
-          ),
-        ],
-      ),
+            if (_insuranceExpiryDate != null)
+              IconButton(
+                tooltip: 'Clear insurance expiry',
+                onPressed: () => setState(() => _insuranceExpiryDate = null),
+                icon: const Icon(Icons.clear),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _selectInsuranceExpiryDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _insuranceExpiryDate ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 20),
+    );
+    if (picked != null && mounted) {
+      setState(() => _insuranceExpiryDate = picked);
+    }
+  }
+
+  String? _validateVehicleName(String? value) {
+    final name = value?.trim() ?? '';
+    if (name.isEmpty) return 'Please enter Vehicle Name';
+
+    final brand = _brandController.text.trim();
+    final model = _modelController.text.trim();
+    if (brand.isEmpty || model.isEmpty) return null;
+
+    final controller = Provider.of<VehicleController>(context, listen: false);
+    if (controller.hasDuplicateVehicle(
+      name: name,
+      brand: brand,
+      model: model,
+      type: _selectedType,
+    )) {
+      return 'A vehicle with these details already exists';
+    }
+    return null;
+  }
+
+  Future<void> _pickPhoto() async {
+    try {
+      final bytes = await VehiclePhotoService.pickFromGallery();
+      if (bytes != null && mounted) {
+        setState(() => _photoBytes = bytes);
+      }
+    } on PlatformException catch (error) {
+      _showPhotoError(error.message ?? error.code);
+    } on Exception catch (error) {
+      _showPhotoError(error.toString());
+    }
+  }
+
+  void _showPhotoError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not select vehicle photo: $message')),
     );
   }
 }

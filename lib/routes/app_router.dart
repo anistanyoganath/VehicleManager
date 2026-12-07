@@ -13,6 +13,8 @@ import 'package:vehiclemanager/features/vehicles/add_vehicle_screen.dart';
 import 'package:vehiclemanager/features/vehicles/vehicle_detail_screen.dart';
 import 'package:vehiclemanager/features/vehicles/vehicle_list_screen.dart';
 import 'package:vehiclemanager/routes/app_routes.dart';
+import 'package:vehiclemanager/data/models/fuel_log_model.dart';
+import 'package:vehiclemanager/data/models/service_record_model.dart';
 
 class AppRouter {
   static final GoRouter router = GoRouter(
@@ -68,7 +70,13 @@ class AppRouter {
               body: Center(child: Text('Invalid Vehicle ID')),
             );
           }
-          return AddServiceScreen(vehicleId: vehicleId);
+          final serviceRecord = state.extra;
+          return AddServiceScreen(
+            vehicleId: vehicleId,
+            serviceRecord: serviceRecord is ServiceRecordModel
+                ? serviceRecord
+                : null,
+          );
         },
       ),
 
@@ -77,10 +85,12 @@ class AppRouter {
         path: AppRoutes.serviceHistory,
         name: 'serviceHistory',
         builder: (context, state) {
-          final vehicleId = state.pathParameters['vehicleId'];
+          final vehicleId = int.tryParse(
+            state.pathParameters['vehicleId'] ?? '',
+          );
           if (vehicleId == null) {
             return const Scaffold(
-              body: Center(child: Text('Vehicle ID not found')),
+              body: Center(child: Text('Invalid Vehicle ID')),
             );
           }
           return ServiceHistoryScreen(vehicleId: vehicleId);
@@ -98,7 +108,11 @@ class AppRouter {
               body: Center(child: Text('Invalid Vehicle ID')),
             );
           }
-          return AddFuelScreen(vehicleId: vehicleId);
+          final fuelLog = state.extra;
+          return AddFuelScreen(
+            vehicleId: vehicleId,
+            fuelLog: fuelLog is FuelLogModel ? fuelLog : null,
+          );
         },
       ),
       // Fuel Log Screen with vehicleId parameter

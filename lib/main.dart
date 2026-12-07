@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
+
 import 'package:vehiclemanager/core/utils/ads/ad_consent.dart';
 import 'package:vehiclemanager/core/utils/iap_manager.dart';
+
 import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/reminder_scheduler.dart';
 import 'data/local_db/hive_service.dart';
 import 'features/vehicles/vehicle_controller.dart';
 import 'features/service/service_controller.dart';
@@ -12,16 +16,33 @@ import 'features/fuel/fuel_controller.dart';
 import 'features/reminders/reminder_controller.dart';
 import 'routes/app_router.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  consenting.updateConsent();
+  // Initialize Google Mobile Ads only on Android and iOS.
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    consenting.updateConsent();
+    MobileAds.instance.initialize();
+  }
 
-  MobileAds.instance.initialize();
-
+  // Initialize local database.
   await HiveService.init();
-  await IAPManager().init();
-  await NotificationService.init();
+
+  // Initialize in-app purchases only on Android and iOS.
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    await IAPManager().init();
+  }
+
+  // Initialize notifications on supported platforms.
+  if (!kIsWeb) {
+    await NotificationService.init();
+    await ReminderScheduler.syncAll();
+  }
+
   runApp(const MyApp());
 }
 

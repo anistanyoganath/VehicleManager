@@ -16,7 +16,8 @@ class FuelLogScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Provider.of<FuelController>(context);
 
-    final fuelLogs = controller.getFuelLogsByVehicleId(vehicleId);
+    final fuelLogs = controller.getFuelLogsByVehicleId(vehicleId)
+      ..sort((a, b) => b.date.compareTo(a.date));
 
     final totalSpent = fuelLogs.fold<double>(0, (sum, e) => sum + e.totalPrice);
 
@@ -53,7 +54,7 @@ class FuelLogScreen extends StatelessWidget {
                       final log = fuelLogs[index];
                       return Container(
                         margin: const EdgeInsets.only(bottom: 8),
-                        child: _buildFuelEntry(log),
+                        child: _buildFuelEntry(context, log),
                       );
                     },
                   ),
@@ -131,7 +132,7 @@ class FuelLogScreen extends StatelessWidget {
   }
 
   // ✅ Dynamic entry
-  Widget _buildFuelEntry(FuelLogModel log) {
+  Widget _buildFuelEntry(BuildContext context, FuelLogModel log) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -229,9 +230,60 @@ class FuelLogScreen extends StatelessWidget {
               ],
             ),
           ),
+          PopupMenuButton<String>(
+            tooltip: 'Fuel entry actions',
+            onSelected: (action) {
+              if (action == 'edit') {
+                context.push(AppRoutes.addFuelPath(vehicleId), extra: log);
+              } else if (action == 'delete') {
+                _confirmDelete(context, log);
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'edit', child: Text('Edit')),
+              PopupMenuItem(value: 'delete', child: Text('Delete')),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, FuelLogModel log) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete fuel entry?'),
+        content: const Text('This fuel entry will be permanently removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await Provider.of<FuelController>(
+        context,
+        listen: false,
+      ).deleteFuelLog(log.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Fuel entry deleted')));
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete fuel entry: $error')),
+      );
+    }
   }
 
   // ✅ Helpers
